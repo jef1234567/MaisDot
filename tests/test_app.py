@@ -8,6 +8,7 @@ contexte de navigateur neuf (localStorage vide au départ).
 Exécution : python3 tests/test_app.py   (code retour 0 si tout est OK)
 """
 import json
+import os
 import pathlib
 import sys
 import tempfile
@@ -17,11 +18,14 @@ import traceback
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-URL = (ROOT / "index.html").as_uri()
+# MAISDOT_CIBLE=eem : même jeu de tests sur eem/index.html (sans corrigé VIENNE)
+EEM = os.environ.get("MAISDOT_CIBLE") == "eem"
+URL = (ROOT / ("eem/index.html" if EEM else "index.html")).as_uri()
+PRE = "medot-eem" if EEM else "medot-esorsem"
 CAS_FILE = ROOT / "docs" / "exemple_cas_valdor.json"
-KEY = "medot-esorsem-v1"
-CAS_KEY = "medot-esorsem-cas-v1"
-EX_KEY = "medot-esorsem-exam-v1"
+KEY = PRE + "-v1"
+CAS_KEY = PRE + "-cas-v1"
+EX_KEY = PRE + "-exam-v1"
 VIEWPORTS = {"PC 1366x768": (1366, 768), "Mobile 390x844": (390, 844)}
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="maisdot_tests_"))
 
@@ -144,7 +148,7 @@ def t_chargement(b, vp):
     check(prog.startswith("0 / "), f"progression initiale : {prog}")
     if a.mobile:
         check(a.page.locator("#menuBtn").is_visible(), "bouton menu invisible en mobile")
-        check(a.page.locator("#demoSw").is_visible(), "#demoSw invisible en mobile")
+        check(a.page.locator("#sujetBtn" if EEM else "#demoSw").is_visible(), "#demoSw invisible en mobile")
     a.page.wait_for_timeout(300)
     a.no_errors()
     a.close()
@@ -658,8 +662,9 @@ def _ls_scenario(b, vp, script):
     check(a.page.locator("#progTxt").inner_text().startswith("1 /"), "quiz non comptabilisé")
     a.go("p2e4", "a")
     fill_cell(a, "cmp", 0, "c", "X")
-    a.page.locator("#demoSw").check()
-    a.page.locator("#demoSw").uncheck()
+    if not EEM:
+        a.page.locator("#demoSw").check()
+        a.page.locator("#demoSw").uncheck()
     a.go("p1e1", "a")
     check(a.page.input_value("#f_mis_msup") == "SANS_STOCKAGE", "saisie perdue en mémoire")
     a.go("accueil")
@@ -736,7 +741,7 @@ def t_langues(b, vp):
     sel.select_option(first_opt)
     out = []
     for lg in langs:
-        a.js(f"localStorage.setItem('medot-esorsem-lang','{lg}')")
+        a.js(f"localStorage.setItem('{PRE}-lang','{lg}')")
         a.reload()
         a.js("go('p1e1','c')"); a.page.wait_for_timeout(200)
         h2 = a.page.locator("#main h2").first.inner_text()
@@ -747,7 +752,7 @@ def t_langues(b, vp):
         v = a.page.locator("#main select").first.input_value()
         check(v == first_opt, f"valeur enregistrée modifiée par la traduction ({lg}) : {v}")
         out.append(lg)
-    a.js("localStorage.setItem('medot-esorsem-lang','fr')"); a.reload()
+    a.js(f"localStorage.setItem('{PRE}-lang','fr')"); a.reload()
     check(a.js("getComputedStyle(document.getElementById('main')).direction") == "ltr", "retour au français")
     a.no_errors()
     a.close()
@@ -869,7 +874,7 @@ def t_fonctions(b, vp):
     bi = a.js("M.find(m=>m.id==='gn_fb').apply.findIndex(b=>b.t==='doc')")
     h = a.js(f"docHTML('gn_fb',{bi})")
     check("CHARENTE 20 m" in h and "332 BATCHAR" in h and "Assaut 1er échelon" in h, "plan de bréchage non assemblé")
-    check(a.js("DEMO.tab.gnfb_b.length>=6&&DEMO.v.gnfb.ty.includes('(à valider)')"), "corrigé VIENNE génie")
+    check(EEM or a.js("DEMO.tab.gnfb_b.length>=6&&DEMO.v.gnfb.ty.includes('(à valider)')"), "corrigé VIENNE génie")
     check(a.js("LEX.some(x=>x[0]==='SPRAT')&&LEX.some(x=>x[0]==='ZTR')"), "sigles génie")
     for sc, n_mod in (("rn", 2), ("al", 2)):
         a.js(f"EXS='{sc}'")
@@ -892,7 +897,7 @@ def t_fonctions(b, vp):
     bi = a.js("M.find(m=>m.id==='rn_b2').apply.findIndex(b=>b.t==='doc')")
     h = a.js(f"docHTML('rn_b2',{bi})")
     check("ZRR de la brigade" in h and "Attitude du 233 BM" in h, "besoins en renseignement non assemblés")
-    check(a.js("DEMO.tab.alman.length>=2&&DEMO.tab.rncap.every(r=>r.r.includes('(à valider)'))"), "corrigé VIENNE aérocombat / capteurs")
+    check(EEM or a.js("DEMO.tab.alman.length>=2&&DEMO.tab.rncap.every(r=>r.r.includes('(à valider)'))"), "corrigé VIENNE aérocombat / capteurs")
     check(a.js("LEX.some(x=>x[0]==='SGRM')&&LEX.some(x=>x[0]==='ETB')&&LEX.some(x=>x[0]==='EEI')"), "sigles 6d-1")
     for sc, n_mod in (("nr", 3), ("sl", 6)):
         a.js(f"EXS='{sc}'")
@@ -995,6 +1000,8 @@ def main():
         for name, fn in TESTS:
             if only and not any(o.lower() in (name + fn.__name__).lower() for o in only):
                 continue
+            if EEM and fn in (t_demo, t_import_pendant_demo):
+                continue  # pas d'exemple corrigé dans l'outil libre EEM
             for vpn, vp in VIEWPORTS.items():
                 try:
                     detail = fn(b, vp)
