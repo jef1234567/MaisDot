@@ -18,7 +18,7 @@ import traceback
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-# MAISDOT_CIBLE=eem : même jeu de tests sur eem/index.html (sans corrigé VIENNE)
+# MAISDOT_CIBLE=eem : même jeu de tests sur eem/index.html (sans exemple VIENNE ni cas instructeur)
 EEM = os.environ.get("MAISDOT_CIBLE") == "eem"
 URL = (ROOT / ("eem/index.html" if EEM else "index.html")).as_uri()
 PRE = "medot-eem" if EEM else "medot-esorsem"
@@ -148,7 +148,7 @@ def t_chargement(b, vp):
     check(prog.startswith("0 / "), f"progression initiale : {prog}")
     if a.mobile:
         check(a.page.locator("#menuBtn").is_visible(), "bouton menu invisible en mobile")
-        check(a.page.locator("#sujetBtn" if EEM else "#demoSw").is_visible(), "#demoSw invisible en mobile")
+        check(a.page.locator("header .setbtn" if EEM else "#demoSw").is_visible(), "#demoSw invisible en mobile")
     a.page.wait_for_timeout(300)
     a.no_errors()
     a.close()
@@ -567,9 +567,11 @@ def t_import_meme_fichier(b, vp):
     a.page.set_input_files("#fImp", str(path))
     a.page.wait_for_function("document.getElementById('ioMsg').innerText.includes('Sauvegarde reprise')")
     v_imp = a.js("document.getElementById('fImp').value")
-    a.page.set_input_files("#fCas", str(CAS_FILE))
-    a.page.wait_for_selector("#casMsg .ok-msg")
-    v_cas = a.js("document.getElementById('fCas').value")
+    v_cas = ""
+    if not EEM:  # pas de chargeur de cas dans l'outil EEM
+        a.page.set_input_files("#fCas", str(CAS_FILE))
+        a.page.wait_for_selector("#casMsg .ok-msg")
+        v_cas = a.js("document.getElementById('fCas').value")
     a.close()
     check(v_cas == "", "#fCas non vidé (référence)")
     check(v_imp == "", f"#fImp.value reste « {v_imp} » après importJson : choisir à nouveau le même fichier "
@@ -667,12 +669,13 @@ def _ls_scenario(b, vp, script):
         a.page.locator("#demoSw").uncheck()
     a.go("p1e1", "a")
     check(a.page.input_value("#f_mis_msup") == "SANS_STOCKAGE", "saisie perdue en mémoire")
-    a.go("accueil")
-    a.page.set_input_files("#fCas", str(CAS_FILE))
-    a.page.wait_for_selector("#casMsg .ok-msg")
-    check("non mémorisé" in a.page.locator("#casMsg").inner_text(), "avertissement « non mémorisé » absent")
-    a.page.locator("#casBanner button", has_text="Retirer le cas").click()
-    confirm_modal(a, "Oui, retirer le cas")
+    if not EEM:
+        a.go("accueil")
+        a.page.set_input_files("#fCas", str(CAS_FILE))
+        a.page.wait_for_selector("#casMsg .ok-msg")
+        check("non mémorisé" in a.page.locator("#casMsg").inner_text(), "avertissement « non mémorisé » absent")
+        a.page.locator("#casBanner button", has_text="Retirer le cas").click()
+        confirm_modal(a, "Oui, retirer le cas")
     a.go("exam")
     a.page.click("#main button:has-text('Commencer l’examen')")
     a.page.click("#main button:has-text('Terminer et corriger')")
@@ -1000,8 +1003,8 @@ def main():
         for name, fn in TESTS:
             if only and not any(o.lower() in (name + fn.__name__).lower() for o in only):
                 continue
-            if EEM and fn in (t_demo, t_import_pendant_demo):
-                continue  # pas d'exemple corrigé dans l'outil libre EEM
+            if EEM and fn in (t_demo, t_import_pendant_demo, t_cas, t_bandeau_cas_masque):
+                continue  # ni exemple ni chargeur de cas dans l'outil EEM
             for vpn, vp in VIEWPORTS.items():
                 try:
                     detail = fn(b, vp)

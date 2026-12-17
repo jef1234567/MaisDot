@@ -2,8 +2,7 @@
 - index.html                 : MaisDot (inchangé)
 - classroom-eleve.html       : MaisDot Classroom, version élève (SANS le corrigé VIENNE)
 - classroom-professeur.html  : MaisDot Classroom, version professeur (avec le corrigé VIENNE)
-- eem/                       : mêmes trois fichiers pour l'EEM (habillage : eem_build.py, src/eem/) ;
-                               corrigé VIENNE dans la seule version professeur
+- eem/index.html             : outil libre pour l'EEM (eem_build.py, src/eem/), sans l'exercice VIENNE ni rien du professeur
 """
 import base64, json, pathlib, re
 
@@ -112,18 +111,21 @@ def demo_strings():
 
 
 def build(mode=None, eem=False):
-    """mode : None (outil libre), "eleve" ou "prof" ; eem : déclinaison EEM (outil libre sans corrigé)"""
-    sans_corrige = mode == "eleve" or (eem and mode is None)
-    extra = SRC / "eem" / "libre.js" if mode is None else SRC / "classroom.js"
+    """mode : None (outil libre), "eleve" ou "prof" ; eem : déclinaison EEM de l'outil libre"""
+    sans_corrige = mode == "eleve" or eem
+
+    def lire(f):
+        t = (SRC / f).read_text(encoding="utf-8")
+        if sans_corrige:
+            t = strip_corrige(f, t)
+        return eem_build.source(f, t) if eem else t
     logo = base64.b64encode((SRC / "logo.webp").read_bytes()).decode()
     html = (SRC / "app.html").read_text(encoding="utf-8")
-    if not eem:
-        html = html.replace("__LOGO__", logo)
+    html = eem_build.page(html) if eem else html.replace("__LOGO__", logo)
     I = {jf.stem: json.loads(jf.read_text(encoding="utf-8")) for jf in sorted((SRC / "i18n").glob("*.json"))}
     if sans_corrige:
         # les dictionnaires contiennent aussi le corrigé VIENNE (clés françaises) : on retire les clés propres au corrigé
-        kept = [html, extra.read_text(encoding="utf-8")] + \
-            [strip_corrige(f, (SRC / f).read_text(encoding="utf-8")) for f in FILES]
+        kept = [html, "" if eem else (SRC / "classroom.js").read_text(encoding="utf-8")] + [lire(f) for f in FILES]
         K = expand(set().union(*[literals(x) for x in kept]))
         R = expand(set(demo_strings())) - K
         for L in I.values():
@@ -131,37 +133,35 @@ def build(mode=None, eem=False):
                                                        or any(x in R for x in expand({re.sub(r"^[★→•▶✓✗\s]+", "", k)})))]:
                 del L[k]
     if eem:
-        for L in I.values():
-            eem_build.dico(L, mode or "libre")
+        for lang, L in I.items():
+            eem_build.dico(L, lang, K)
     i18n = (SRC / "i18n.js").read_text(encoding="utf-8").replace(
         "/*__I18N__*/{}", json.dumps(I, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/"))
     for f in FILES:
         p = SRC / f
         if p.exists():
-            t = p.read_text(encoding="utf-8")
-            if sans_corrige:
-                t = strip_corrige(f, t)
-            html = html.replace(f"/*__{f}__*/", t)
+            html = html.replace(f"/*__{f}__*/", lire(f))
     if mode:
         html = html.replace("/*__CLS_MODE__*/", f'var CLS_MODE="{mode}";')
         html = html.replace("/*__classroom.js__*/", (SRC / "classroom.js").read_text(encoding="utf-8"))
         html = re.sub(r"<title>[^<]*</title>", "<title>MaisDot Classroom – " +
                       ("version élève" if mode == "eleve" else "version professeur") + "</title>", html, count=1)
     else:
-        html = html.replace("/*__CLS_MODE__*/", "").replace("/*__classroom.js__*/", extra.read_text(encoding="utf-8") if eem else "")
+        html = html.replace("/*__CLS_MODE__*/", "").replace("/*__classroom.js__*/", "")
     if eem:
         i18n = eem_build.rep(i18n, '"medot-esorsem-lang"', '"medot-eem-lang"')
-        html = eem_build.habille(html, mode or "libre")
+        html = eem_build.habille(html)
     return html.replace("/*__i18n.js__*/", i18n)  # en dernier : les dictionnaires ne sont pas modifiés par l'habillage
 
 
 eem_build.annexes()
-for eem in (False, True):
-    for mode, name in [(None, "index.html"), ("eleve", "classroom-eleve.html"), ("prof", "classroom-professeur.html")]:
-        h = build(mode, eem)
-        if mode == "eleve" or (eem and mode is None):
-            # contrôle : aucune valeur « (à valider) » du corrigé ne doit subsister
-            assert "const DEMO_P2" not in h and 'if(typeof DEMO!=="undefined"){' not in h and "JE VEUX AVOI" not in h, "corrigé encore présent"
-        out = (root / "eem" if eem else root) / name
-        out.write_text(h, encoding="utf-8")
-        print(out.relative_to(root), len(h), "octets")
+for mode, name in [(None, "index.html"), ("eleve", "classroom-eleve.html"), ("prof", "classroom-professeur.html"), (None, "eem/index.html")]:
+    eem = name.startswith("eem/")
+    h = build(mode, eem)
+    if mode == "eleve" or eem:
+        # contrôle : aucune valeur « (à valider) » du corrigé ne doit subsister
+        assert "const DEMO_P2" not in h and 'if(typeof DEMO!=="undefined"){' not in h and "JE VEUX AVOI" not in h, "corrigé encore présent"
+    if eem:
+        eem_build.controle(h)
+    (root / name).write_text(h, encoding="utf-8")
+    print(name, len(h), "octets")

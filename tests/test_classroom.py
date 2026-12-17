@@ -3,14 +3,12 @@
 professeur crée le groupe → 2 élèves fixent leur identité, travaillent et envoient → envoi modifié à la main →
 professeur reçoit, contrôle, corrige → élève importe sa correction. Vérifie aussi l'absence du corrigé côté élève.
 Exécution : python3 tests/test_classroom.py (code retour 0 si tout est OK)"""
-import json, os, pathlib, sys, tempfile, traceback
+import json, pathlib, sys, tempfile, traceback
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-EEM = os.environ.get("MAISDOT_CIBLE") == "eem"  # mêmes tests sur eem/
-DIR = ROOT / "eem" if EEM else ROOT
-EL = (DIR / "classroom-eleve.html").as_uri()
-PF = (DIR / "classroom-professeur.html").as_uri()
+EL = (ROOT / "classroom-eleve.html").as_uri()
+PF = (ROOT / "classroom-professeur.html").as_uri()
 TMP = pathlib.Path(tempfile.mkdtemp(prefix="maisdot_cls_"))
 LONG = "Conquérir la zone entre L1 et L3 en fixant le bataillon ennemi de front puis en le débordant par le nord."
 RES = []
@@ -143,7 +141,7 @@ def t_scenario(b, vp):
 
 
 def t_corrige_absent(b, vp):
-    h = (DIR / "classroom-eleve.html").read_text(encoding="utf-8")
+    h = (ROOT / "classroom-eleve.html").read_text(encoding="utf-8")
     for w in ["SPRAT en secours", "JE VEUX AVOIR DÉTRUIT le 233", "const DEMO_P2", "Ennemi global : 23(MI)BRIMECA"]:
         check(w not in h, "corrigé présent dans la version élève : " + w)
     e = P(b, EL, vp)
@@ -154,7 +152,7 @@ def t_corrige_absent(b, vp):
 
 def t_langue(b, vp):
     e = P(b, EL, vp)
-    e.js(f"localStorage.setItem('medot-{'eem' if EEM else 'esorsem'}-lang','en')"); e.p.reload(); e.p.wait_for_timeout(300)
+    e.js("localStorage.setItem('medot-esorsem-lang','en')"); e.p.reload(); e.p.wait_for_timeout(300)
     check("Validate my identity" in e.p.inner_text("#main") or "Confirm my identity" in e.p.inner_text("#main") or "identity" in e.p.inner_text("#main"), "page d’identité non traduite")
     check(not e.err, "erreurs JS : " + "; ".join(e.err[:3]))
     e.ctx.close()

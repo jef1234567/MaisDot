@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Contrôles propres à la déclinaison EEM : corrigé absent, textes et traductions, travaux séparés de MaisDot,
+"""Contrôles propres à la déclinaison EEM : ni VIENNE ni professeur, textes et traductions, travaux séparés de MaisDot,
 vidéos partagées, appli installée (caches distincts). Exécution : python3 tests/test_eem.py
-Jeu complet : MAISDOT_CIBLE=eem python3 tests/test_app.py ; MAISDOT_CIBLE=eem python3 tests/test_classroom.py"""
+Jeu complet : MAISDOT_CIBLE=eem python3 tests/test_app.py"""
 import functools, http.server, json, pathlib, sys, threading, subprocess
 from playwright.sync_api import sync_playwright
 
@@ -16,19 +16,13 @@ def ck(c, m):
         KO.append(m)
 
 
-# --- contenu des fichiers : aucune phrase du corrigé dans les versions stagiaires
-src = (ROOT / "build.py").read_text(encoding="utf-8").split("eem_build.annexes()")[0]
-g = {"__file__": str(ROOT / "build.py"), "__name__": "b"}
-exec(compile(src, "build.py", "exec"), g)
-longs = {s for s in g["demo_strings"]() if len(s) > 60}
-kept = "\n".join(g["strip_corrige"](f, (g["SRC"] / f).read_text(encoding="utf-8")) for f in g["FILES"]) + (g["SRC"] / "app.html").read_text(encoding="utf-8")
-longs = {s for s in longs if s not in kept and json.dumps(s, ensure_ascii=False)[1:-1] not in kept}
-prof = (ROOT / "eem/classroom-professeur.html").read_text(encoding="utf-8")
-for f in ("index.html", "classroom-eleve.html"):
-    h = (ROOT / "eem" / f).read_text(encoding="utf-8")
-    n = [s for s in longs if s in h]
-    ck(len(longs) > 100 and not n, f"{f} : aucune des {len(longs)} phrases longues du corrigé ({n[:2]})")
-ck(sum(s in prof for s in longs) > 100, "classroom-professeur.html : corrigé présent")
+import eem_build
+h = (ROOT / "eem/index.html").read_text(encoding="utf-8")
+try:
+    eem_build.controle(h); ck(True, "aucune mention de VIENNE, du professeur ou de l'instructeur dans le fichier")
+except AssertionError as e:
+    ck(False, str(e))
+ck(sorted(x.name for x in (ROOT / "eem").glob("*.html")) == ["index.html"], "un seul outil dans eem/")
 
 
 class H(http.server.SimpleHTTPRequestHandler):
@@ -52,11 +46,12 @@ with sync_playwright() as pw:
     p.goto(U + "eem/index.html"); p.wait_for_selector("#navList a")
     ck(p.evaluate("!S.v.mis"), "travaux séparés de ceux de MaisDot")
     ck("EEM" in p.inner_text("header") and "ESORSEM" not in p.inner_text("header") and "EEM" in p.title(), "en-tête et titre EEM")
-    ck(p.evaluate("Object.keys(DEMO.v).length+DEMO.tcidr.length") == 0 and p.locator("#demoSw").count() == 0, "pas d'exemple corrigé")
-    t = p.inner_text("#main")
-    ck("Sujet VIENNE" in t and "xemple VIENNE" not in t, "accueil : renvoi au sujet VIENNE")
-    p.click("#sujetBtn"); ck("SITUATION GÉNÉRALE" in p.inner_text("#modal") and "AVERTISSEMENT" not in p.inner_text("#modal"), "sujet VIENNE")
-    p.evaluate("closeModal()")
+    # toutes les pages, tous les onglets : rien ne doit s'afficher, et aucun lien vers MaisDot ou Classroom
+    bad = p.evaluate("""()=>{const R=/VIENNE|\\bVienne|CHARENTE|\\((AZ|MI)\\)|[Pp]rofesseur|[Ii]nstructeur|[Cc]lassroom|[Cc]orrigé (?!;)/,out=[];
+      M.forEach(m=>["c","e","a"].forEach(t=>{go(m.id,t);const x=document.body.innerText.match(R);if(x)out.push(m.id+"/"+t+" : "+x[0]);}));go("accueil");return out;}""")
+    ck(not bad, f"rien à l'écran sur tout le parcours {bad[:5]}")
+    ln = p.evaluate("[...document.querySelectorAll('a[href]')].map(a=>a.getAttribute('href')).filter(x=>!x.startsWith('#'))")
+    ck(not ln, f"aucun lien sortant {ln}")
     p.wait_for_timeout(1500)
     p.evaluate("navigator.serviceWorker.getRegistration('./').then(r=>r&&r.scope)")
     ks = p.evaluate("caches.keys()")
@@ -69,7 +64,11 @@ with sync_playwright() as pw:
     for l in ("en", "it", "es", "ar", "de"):
         p.evaluate(f"localStorage.setItem('medot-eem-lang','{l}')"); p.reload(); p.wait_for_selector("#navList a"); p.wait_for_timeout(250)
         t = p.inner_text("header") + p.inner_text("#main")
-        ck("Parcours" not in p.title() + t and "Le sujet d" not in t and "en haut de l’écran" not in t and "Pour créer un cas" not in t, f"textes EEM traduits ({l})")
+        ck("Parcours" not in p.title() + t and "les gabarits de l" not in t and "Pour changer de poste" not in t and "Tes saisies" not in t, f"textes EEM traduits ({l})")
+        p.evaluate("go(M.find(m=>(m.apply||[]).some(b=>b.id==='gnfb')).id,'c')"); p.wait_for_timeout(200); u = p.inner_text("#main")
+        p.evaluate("go(cur,'a')"); p.wait_for_timeout(200); u += p.inner_text("#main")
+        ck("Concevoir" not in u and "Sur ton cas" not in u, f"module franchissement traduit ({l})")
+        p.evaluate("go('accueil')")
     ck(not err, "erreurs JS : " + "; ".join(err[:3]))
     b.close()
 print("ÉCHEC" if KO else "TOUT EST OK"); sys.exit(1 if KO else 0)

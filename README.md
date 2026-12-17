@@ -30,17 +30,13 @@ Déclinaison pour un groupe (30 élèves au plus, un professeur) : `classroom-el
 
 Même contenu, habillage École d’état-major. En ligne : https://jef1234567.github.io/MaisDot/eem/ (respecter les majuscules).
 
-| Fichier | Pour qui |
-|---|---|
-| `eem/index.html` | outil libre : sujet VIENNE (bouton « Sujet VIENNE »), **sans corrigé** |
-| `eem/classroom-eleve.html` | élève d’un groupe, sans corrigé |
-| `eem/classroom-professeur.html` | professeur, avec le corrigé VIENNE (à ne pas diffuser aux stagiaires) |
+`eem/index.html` : l’outil libre, sans exercice intégré ; chacun remplit les gabarits sur son propre cas.
 
-- Ces fichiers sont générés par `build.py` (habillage : `eem_build.py`) : toute correction de contenu dans `src/` profite aux deux versions.
+- Ce fichier est généré par `build.py` (habillage : `eem_build.py`) : toute correction de contenu dans `src/` profite aux deux versions.
 - **Insigne et couleurs** : déposer `src/eem/insigne.png` (ou .webp, .svg), ajuster `src/eem/charte.json`, puis `python3 build.py` et `python3 src/eem/icones.py`. Sans insigne, un monogramme « EEM » s’affiche.
-- **Hors ligne / Intradef** : poser le fichier voulu à côté du dossier `videos/`, ou garder l’arborescence du dépôt.
+- **Hors ligne / Intradef** : poser `eem/index.html` à côté du dossier `videos/`, ou garder l’arborescence du dépôt.
 - Les travaux enregistrés sont distincts de ceux de MaisDot, même sur le même poste.
-- Tests : `python3 tests/test_eem.py`, puis `MAISDOT_CIBLE=eem python3 tests/test_app.py` et `MAISDOT_CIBLE=eem python3 tests/test_classroom.py`.
+- Tests : `python3 tests/test_eem.py`, puis `MAISDOT_CIBLE=eem python3 tests/test_app.py`.
 
 ## Structure
 
