@@ -1,9 +1,9 @@
 {
-  "_": "Charte de la version EEM. Provisoire : remplacer les couleurs ici, déposer l'insigne dans src/eem/insigne.png (ou .webp, .svg), puis relancer build.py et src/eem/icones.py.",
-  "marque": "#1F3F6E",
-  "marque_fonce": "#142A4C",
-  "marque_clair": "#E5ECF6",
-  "bandeau_debut": "#0F1E36",
-  "bandeau_fin": "#1C355C",
-  "filet": "#C9A24A"
+  "_": "Charte de la version EEM : bleu et or relevés sur l'insigne (src/eem/insigne.webp). Après modification, relancer build.py et src/eem/icones.py.",
+  "marque": "#002C80",
+  "marque_fonce": "#001C54",
+  "marque_clair": "#E4EAF7",
+  "bandeau_debut": "#0B1428",
+  "bandeau_fin": "#12295A",
+  "filet": "#D9AE4A"
 }
